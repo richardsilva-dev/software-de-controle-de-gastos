@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 199309L
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -7,7 +8,12 @@
    #define dormir(ms) Sleep(ms)
   #else 
     #include <unistd.h>
-    #define  dormir(ms) usleep((ms) * 1000)
+    static void dormir(unsigned int ms) {
+      struct timespec ts;
+      ts.tv_sec = ms / 1000;
+      ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+      nanosleep(&ts, NULL);
+    }
 #endif
 #define MAX 50
 #define MAX2 256
@@ -16,7 +22,7 @@ struct retirada{
   float valorSai;
   int  motivo, motivo2, motivo3, motivo4;
   char descricao[100], descricao2[100], descricao3[100];
-  char funcao[];
+  char funcao[30];
 };
 
 struct user{
@@ -26,7 +32,7 @@ struct user{
 };
 struct add{
       float valorAdicionado;
-      char funcao[];
+      char funcao[30];
 };
 
 struct user usuario;
@@ -47,11 +53,11 @@ void limparBuffer(void);
 void pularLinha(FILE *arquivo);
 
 int main(){
-       char nomeuser[MAX], nomentrada[MAX], senha[MAX], senhaentrada[MAX],  linha[MAX][MAX2];
-       int g,inicio,ch, ph ,i,w = 0, escolha, encontrado = 0,contadornom = 0, contadorvalor = 0;
+       char nomentrada[MAX], senha[MAX], senhaentrada[MAX],  linha[MAX][MAX2];
+       int inicio,ch,i,w = 0, escolha, encontrado = 0;
        FILE*registro_arq1;
-       FILE*retirada_arq;
-       FILE*adicionar_arq;
+       FILE*retirada_arq = NULL;
+       FILE*adicionar_arq = NULL;
        
      printf("*************************************************\n\n");
 
@@ -73,7 +79,8 @@ int main(){
         }
 
           printf("<>Insira seu nome de usuario: ");
-          scanf("%s", &usuario.nomeuser);
+          scanf("%49s", usuario.nomeuser);
+          strcpy(nomentrada, usuario.nomeuser);
           fprintf(registro_arq1, "%s\n",usuario.nomeuser);
           fclose(registro_arq1);
 
@@ -232,17 +239,17 @@ int main(){
         {
           case 1:
            registro_arq1 = fopen("loginome.txt", "r");
-           quantoPossuo(registro_arq1, linha[MAX][MAX2], nomentrada);
+           quantoPossuo(registro_arq1, linha, nomentrada);
            fclose(registro_arq1);
              break;
           case 2:
-           retirada(registro_arq1, linha[MAX][MAX2], nomentrada);
+           retirada(registro_arq1, linha, nomentrada);
             break;
           case 3:
            gastos(retirada_arq, adicionar_arq);
             break;
           case 4:
-            adicionarValor(registro_arq1, adicionar_arq, linha[MAX][MAX2], nomentrada);
+            adicionarValor(registro_arq1, adicionar_arq, linha, nomentrada);
               break;
           case 5:
           remove("loginome.txt");
@@ -276,8 +283,8 @@ char* executar_com_timestamp(char* buffer, size_t tamanhobuffer) {
   return buffer; 
 }
 
- void quantoPossuo(FILE*arq, char line[][], char noment[]){
-     int encontrado2 = 0, x;
+ void quantoPossuo(FILE*arq, char line[][MAX2], char noment[MAX]){
+     int encontrado2 = 0, x = 0;
       char array[30];
 
         printf("_____________________________\n");
@@ -297,7 +304,6 @@ char* executar_com_timestamp(char* buffer, size_t tamanhobuffer) {
 
                if(fgets(line[x], MAX2, arq) != NULL){
                 usuario.valorEnt = atof(line[x]);//converte a string para float
-                fscanf(arq, "%.2f", &usuario.valorEnt);
                printf("|                           |\n|                           |\n|         |%.2f|\n|                           |\n|                           |\n", usuario.valorEnt);
                printf("_____________________________\n");
                break;
@@ -328,8 +334,8 @@ char* executar_com_timestamp(char* buffer, size_t tamanhobuffer) {
     else printf("__Nenhum valor adicionado\n");
 }
 
-float retirada(FILE*arq2, char line2[][MAX2], char noment2[]){
-     int encontra_do2 = 0,encontrado3 = 0, x = 0;
+float retirada(FILE*arq2, char line2[][MAX2], char noment2[MAX]){
+     int encontrado3 = 0, x = 0;
      float subtr;
     FILE*retirada_arq = fopen("logs_retirada.txt", "a");  
     if (retirada_arq == NULL)
@@ -448,7 +454,7 @@ float retirada(FILE*arq2, char line2[][MAX2], char noment2[]){
                break;
               case 3:
                     printf("1.Estudos\n2.Sistemas(software e etc.)\n3.Empregados\n4.Outro?\n<> \n");
-                    scanf("%d", historico[quantidade-1].motivo4);
+                    scanf("%d", &historico[quantidade-1].motivo4);
                     if(historico[quantidade-1].motivo4 == 1){
                       for (int z = 0; z < quantidade; z++){
                        strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
@@ -504,73 +510,22 @@ float retirada(FILE*arq2, char line2[][MAX2], char noment2[]){
      fclose(retirada_arq);
      system("clear||cls");
 
-       arq2 = fopen("loginome.txt", "r");
+       subtr = usuario.valorEnt - historico[quantidade-1].valorSai;
+       printf("-Valor atualizado.\n__________________\n_____|%.2f|______\n__________________\n",subtr);
+
+       arq2 = fopen("loginome.txt", "w");
        if(arq2 == NULL){
-          printf("Erro ao tentar abrir o arquivo");
-          exit(1);
-         }
-          
-          while (fgets(line2[x], MAX2, arq2) != NULL) {
-            line2[x][strcspn(line2[x], "\n")] = '\0';
-
-            if(strcmp(line2[x], noment2) == 0) {
-              encontra_do2 = 1;
-
-               if(fgets(line2[x], MAX2, arq2) != NULL){
-                usuario.valorEnt = atof(line2[x]);//converte a string para float
-                subtr = usuario.valorEnt - historico[quantidade-1].valorSai;
-                printf("-Valor atualizado.\n__________________\n_____|%.2f|______\n__________________\n",subtr);
-                fclose(arq2);
-                break;
-               }
-              }
-              x++;
-            }
-         if(!encontra_do2){
-          printf("Valor não atualizado. Nome não encontrado.\n");
-            }
-
-            arq2 = fopen("loginome.txt", "w");
-            if(arq2 == NULL){
-              printf("Erro ao tentar abrir o arquivo");
-              exit(1);
-             }
-              
-
-             while (fgets(line2[x], MAX2, arq2) != NULL) {
-                line2[x][strcspn(line2[x], "\n")] = '\0';
-
-                if(strcmp(line2[x], noment2) == 0) {
-                  encontra_do2 = 1;
-                  sprintf(line2[x], "%.2f", subtr);
-                   break;
-                  }
-                  x++;
-                }
-            if (!encontra_do2){
-              printf("Valor não atualizado. Nome não encontrado.\n");
-                }
-            fclose(arq2);
-           
-            arq2 = fopen("loginome.txt", "w");
-            if(arq2 == NULL){
-              printf("Erro ao tentar abrir o arquivo");
-              exit(1);
-             }
-              for (int i = 0; i < MAX; i += 2) {
-                 // escreve o nome
-                   fprintf(arq2, "%s\n", line2[i]);
-
-                  // escreve o valor (convertendo string para número se precisar)
-                  double valor = atof(line2[i+1]); 
-                   fprintf(arq2, "%.2f\n", valor);
-                      }
-              fclose(arq2);
+         printf("Erro ao tentar abrir o arquivo");
+         exit(1);
+       }
+       fprintf(arq2, "%s\n%.2f\n", noment2, subtr);
+       fclose(arq2);
+       usuario.valorEnt = subtr;
     x = 0;
     quantidade++;
     getchar();
 
-    return historico[quantidade-1].valorSai;
+    return historico[quantidade-2].valorSai;
 }
 
 void gastos(FILE*RET, FILE*ADD){
@@ -601,8 +556,8 @@ void gastos(FILE*RET, FILE*ADD){
 
 }
 
-float adicionarValor(FILE*arq3, FILE*ADD2, char line3[][], char noment3[MAX]){ //nem aqui o valor ta sendo atulizado!!!
-       int encontra_do3 = 0, x ;
+float adicionarValor(FILE*arq3, FILE*ADD2, char line3[][MAX2], char noment3[MAX]){ //nem aqui o valor ta sendo atulizado!!!
+       int encontra_do3 = 0, x = 0;
        float subtr;
        char array[30];
      printf("_______________________________\n");
@@ -628,15 +583,6 @@ float adicionarValor(FILE*arq3, FILE*ADD2, char line3[][], char noment3[MAX]){ /
 
 
 
-        arq3 = fopen("loginome.txt", "w");
-                   
-        if(arq3 == NULL){
-          printf("Erro ao tentar abrir o arquivo");
-          exit(1);
-       }
-       fprintf(arq3, "%s\n%.2f", usuario.nomeuser, usuario.valorEnt);
-       fclose(arq3);
-
        arq3 = fopen("loginome.txt", "r");
        if(arq3 == NULL){
           printf("Erro ao tentar abrir o arquivo");
@@ -651,7 +597,7 @@ float adicionarValor(FILE*arq3, FILE*ADD2, char line3[][], char noment3[MAX]){ /
 
                if(fgets(line3[x], MAX2, arq3) != NULL){
                 usuario.valorEnt = atof(line3[x]);//converte a string para float
-                subtr = usuario.valorEnt + historico[quantidade-1].valorSai;
+                subtr = usuario.valorEnt + adicionar[quantidade2-1].valorAdicionado;
                 printf("-Valor atualizado.\n__________________\n_____|%.2f|______\n__________________\n",subtr);
                 fclose(arq3);
                 break;
@@ -668,41 +614,13 @@ float adicionarValor(FILE*arq3, FILE*ADD2, char line3[][], char noment3[MAX]){ /
               printf("Erro ao tentar abrir o arquivo");
               exit(1);
              }
-              
-
-             while (fgets(line3[x], MAX2, arq3) != NULL) {
-                line3[x][strcspn(line3[x], "\n")] = '\0';
-
-                if(strcmp(line3[x], noment3) == 0) {
-                  encontra_do3 = 1;
-                  sprintf(line3[x], "%.2f", subtr);
-                   break;
-                  }
-                  x++;
-                }
-            if (!encontra_do3){
-              printf("Valor não atualizado. Nome não encontrado.\n");
-                }
-            fclose(arq3);
-           
-            arq3 = fopen("loginome.txt", "w");
-            if(arq3 == NULL){
-              printf("Erro ao tentar abrir o arquivo");
-              exit(1);
-             }
-              for (int i = 0; i < MAX; i += 2) {
-                 // escreve o nome
-                   fprintf(arq3, "%s\n", line3[i]);
-
-                  // escreve o valor (convertendo string para número se precisar)
-                  double valor = atof(line3[i+1]); 
-                   fprintf(arq3, "%.2f\n", valor);
-                      }
-              fclose(arq3);
+             fprintf(arq3, "%s\n%.2f\n", noment3, subtr);
+             fclose(arq3);
+             usuario.valorEnt = subtr;
 
               x = 0;
               quantidade2++;
-      
+              return adicionar[quantidade2-2].valorAdicionado;
 }
 
 void limparBuffer(void) {
