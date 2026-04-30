@@ -1,634 +1,590 @@
-#define _POSIX_C_SOURCE 199309L
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 #include <string.h>
+
 #ifdef _WIN32
-   #include <windows.h>
-   #define dormir(ms) Sleep(ms)
-  #else 
-    #include <unistd.h>
-    static void dormir(unsigned int ms) {
-      struct timespec ts;
-      ts.tv_sec = ms / 1000;
-      ts.tv_nsec = (long)(ms % 1000) * 1000000L;
-      nanosleep(&ts, NULL);
-    }
+  #include <windows.h>
+  #define dormir(ms) Sleep(ms)
+  #define LIMPAR_TELA() system("cls")
+#else
+  #include <unistd.h>
+  #define dormir(ms) usleep((ms) * 1000)
+  #define LIMPAR_TELA() system("clear")
 #endif
+
 #define MAX 50
 #define MAX2 256
+#define MAX_TIMESTAMP 32
+#define LOGIN_FILE "loginome.txt"
+#define PASS_FILE "logiNsenha.txt"
+#define LOG_RET_FILE "logs_retirada.txt"
+#define LOG_ADD_FILE "logs_adicionar.txt"
 
-struct retirada{
-  float valorSai;
-  int  motivo, motivo2, motivo3, motivo4;
-  char descricao[100], descricao2[100], descricao3[100];
-  char funcao[30];
+struct retirada {
+    float valorSai;
+    int motivo, motivo2, motivo3, motivo4;
+    char descricao[100], descricao2[100], descricao3[100];
+    char funcao[MAX_TIMESTAMP];
 };
 
-struct user{
-  float valorEnt;
-  char nomeuser[MAX];
-  
-};
-struct add{
-      float valorAdicionado;
-      char funcao[30];
+struct user {
+    float valorEnt;
+    char nomeuser[MAX];
 };
 
-struct user usuario;
-struct add adicionar[MAX];
-struct retirada historico[MAX];
-int quantidade = 1;
-int quantidade2 = 1;
-int contagem= 0;
+struct add {
+    float valorAdicionado;
+    char funcao[MAX_TIMESTAMP];
+};
 
+static struct user usuario;
+static struct add adicionar[MAX];
+static struct retirada historico[MAX];
+static int quantidade = 0;
+static int quantidade2 = 0;
+static int contagem = 0;
 
-char* executar_com_timestamp(char*buffer, size_t tamanhobuffer);
-void quantoPossuo(FILE*arq, char line[][MAX2], char noment[MAX]);
-float retirada(FILE*arq2, char line2[][MAX2], char noment2[MAX]);
-void gastos(FILE*RET, FILE*ADD);
-float adicionarValor(FILE*arq3,FILE*ADD2, char line3[][MAX2], char noment3[MAX]);
-void limparBuffer(void);
+static void limparBuffer(void);
+static void lerLinha(char *buf, size_t tam);
+static void removerQuebraLinha(char *s);
+static int confirmarArquivoExiste(const char *nome);
+static int carregarSaldo(const char *nome, float *saldo);
+static int salvarSaldo(const char *nome, float saldo);
+static void registrarUsuario(void);
+static int autenticarUsuario(char *nomentrada, size_t tamNome);
 
-void pularLinha(FILE *arquivo);
+char *executar_com_timestamp(char *buffer, size_t tamanhobuffer);
+void quantoPossuo(FILE *arq, char line[][MAX2], char noment[MAX]);
+float retirada(FILE *arq2, char line2[][MAX2], char noment2[MAX]);
+void gastos(FILE *RET, FILE *ADD);
+float adicionarValor(FILE *arq3, FILE *ADD2, char line3[][MAX2], char noment3[MAX]);
 
-int main(){
-       char nomentrada[MAX], senha[MAX], senhaentrada[MAX],  linha[MAX][MAX2];
-       int inicio,ch,i,w = 0, escolha, encontrado = 0;
-       FILE*registro_arq1;
-       FILE*retirada_arq = NULL;
-       FILE*adicionar_arq = NULL;
-       
-     printf("*************************************************\n\n");
+int main(void) {
+    char nomeuser[MAX], nomentrada[MAX], senha[MAX], senhaentrada[MAX], linha[MAX][MAX2];
+    int inicio, escolha;
+    FILE *registro_arq1 = NULL;
+    FILE *retirada_arq = NULL;
+    FILE *adicionar_arq = NULL;
 
+    printf("*************************************************\n\n");
+    printf("_______ SIMULADOR DE CONTROLE DE GASTOS _______\n\n");
+    printf("*************************************************\n");
+    printf("1.REGISTRAR \n2.ENTRAR \n<> ");
 
-     printf("_______ SIMULADOR DE CONTROLE DE GASTOS _______\n\n");
-
-
-     printf("*************************************************\n");
-
-       printf("1.REGISTRAR \n 2.ENTRAR \n");
-       scanf("%d", &inicio);
-       
-       if(inicio == 1 && contagem == 0){
-         registro_arq1 = fopen("loginome.txt", "w");
-
-        if(registro_arq1 == NULL){
-        printf("Erro ao tentar abrir o arquivo!");
+    if (scanf("%d", &inicio) != 1) {
+        printf("Entrada invalida.\n");
         return 1;
-        }
-
-          printf("<>Insira seu nome de usuario: ");
-          scanf("%49s", usuario.nomeuser);
-          strcpy(nomentrada, usuario.nomeuser);
-          fprintf(registro_arq1, "%s\n",usuario.nomeuser);
-          fclose(registro_arq1);
-
-          registro_arq1 = fopen("logiNsenha.txt", "w");
-
-          if(registro_arq1 == NULL){
-          printf("Erro ao tentar abrir o arquivo!");
-          return 1;
-          }
-
-
-          printf("<>Insira uma senha: ");
-          scanf("%s", senha);
-
-           fprintf(registro_arq1, "%s\n", senha);
-           fclose(registro_arq1);
-        
-          printf("\n\n|Registro salvo!|\n\n\n");
-
-          contagem++;
-       }
-
-       else if (inicio == 1 && contagem == 1){
-         printf("Voce ja possui um registro. Tente entrar com seu nome e senha.\n");
-       }
-
-       else{
-        
-        printf("<>Insira seu nome:\n ");
-        scanf("%s", nomentrada);
-        nomentrada[strcspn(nomentrada, "\n")] = '\0';
-
-        registro_arq1 = fopen("loginome.txt", "r");
-
-        if(registro_arq1 == NULL){
-        printf("Erro ao tentar abrir o arquivo!");
-        return 1;
-        }
-
-          while (fgets(linha[w], MAX2, registro_arq1) != NULL) {
-            linha[w][strcspn(linha[w], "\n")] = '\0';
-            
-            if(strcmp(linha[w], nomentrada) == 0) {
-             encontrado = 1;
-             break;
-            }
-            w++;
-      }
-      if(encontrado != 1){
-        while (fgets(linha[w], sizeof(linha[w]), registro_arq1) != NULL) {
-            linha[w][strcspn(linha[w], "\n")] = '\0';
-             printf("Nome invalido. Tente novamente\n");
-             do{ 
-               for(i = 1;i < 6; i++){
-                   printf("<>Insira seu nome: \n");
-                   scanf("%s", nomentrada);
-                   nomentrada[strcspn(nomentrada, "\n")] = '\0';
-
-                   if(strcmp(linha[w], nomentrada) == 0)
-                     break;
-                   else {
-                     printf("Nome incorreta. Tente novamente. \n 1. Aperte enter e tente novamente\n\n");
-                     while((ch = getchar()) != '\n' && ch != EOF);
-                     getchar();
-                   }
-                   system("clear||cls");
-                  }
-                 if(i == 6){
-                     printf("voce excedeu o limite de tentativas. \nTente novamente em 5 minutos.\n");
-                     dormir(300);
-                     i =i - 5;
-                   }
-                }while(strcmp(linha[w], nomentrada) != 0);
-                break;
-        }
-      }
-        encontrado = 0;
-        fclose(registro_arq1);
-
-        
-        
-        printf("<>Insira sua senha: \n");
-        scanf("%s", senhaentrada);
-        senhaentrada[strcspn(senhaentrada, "\n")] = '\0';
-
-        registro_arq1 = fopen("logiNsenha.txt", "r");
-
-        if(registro_arq1 == NULL){
-        printf("Erro ao tentar abrir o arquivo!");
-        return 1;
-        }
-
-        while (fgets(linha[w], sizeof(linha[w]), registro_arq1) != NULL) {
-            linha[w][strcspn(linha[w], "\n")] = '\0';
-
-            if(strcmp(linha[w], senhaentrada) == 0) {
-             encontrado = 1;
-             break;
-            }
-            w++;
-      }
-      if(encontrado != 1){
-        while (fgets(linha[w], sizeof(linha[w]), registro_arq1) != NULL) {
-            linha[w][strcspn(linha[w], "\n")] = '\0';
-             printf("Senha invalida. Tente novamente\n");
-             do{ 
-               for(i = 1;i < 6; i++){
-                   printf("<>Insira sua senha: \n");
-                   scanf("%s", senhaentrada);
-                   senhaentrada[strcspn(senhaentrada, "\n")] = '\0';
-
-                   if(strcmp(linha[w], senhaentrada) == 0)
-                     break;
-                   else {
-                     printf("Senha incorreta. Tente novamente. \n 1. Aperte enter e tente novamente\n\n");
-                     while((ch = getchar()) != '\n' && ch != EOF);
-                     getchar();
-                   }
-                   system("clear||cls");
-                  }
-                 if(i == 6){
-                     printf("voce excedeu o limite de tentativas. \nTente novamente em 5 minutos.\n");
-                     dormir(300);
-                     i =i - 5;
-                   }
-                }while(strcmp(linha[w], senhaentrada) != 0);
-                break;
-        }
-      }
-        fclose(registro_arq1);
-
     }
-         
-      
-        if(inicio == 1){
-          registro_arq1= fopen("loginome.txt", "a");
+    limparBuffer();
 
-          if(registro_arq1 == NULL){
-            printf("Erro ao tentar abrir o arquivo!");
-            return 1;
-          }
-
-
-         printf("-Entre com valor total de sua renda mensal em reais: ");
-         scanf("%f", &usuario.valorEnt);
-         fprintf(registro_arq1, "  %.2f\n", usuario.valorEnt);
-         fclose(registro_arq1);
+    if (inicio == 1) {
+        if (confirmarArquivoExiste(LOGIN_FILE) || confirmarArquivoExiste(PASS_FILE)) {
+            printf("Voce ja possui um registro. Tente entrar com seu nome e senha.\n");
+            return 0;
         }
-          system("clear||cls");
 
-        printf("[M*E*N*U]\n\n");
-        printf("[1].Verificar valor de renda\n[2].Retirar dinheiro\n[3].Meus gastos\n[4].Adicionar valor\n[5].Excluir conta\n[6].Sair\n<> ");
-        scanf("%d", &escolha);
+        registrarUsuario();
+        contagem = 1;
 
-        switch (escolha)
-        {
-          case 1:
-           registro_arq1 = fopen("loginome.txt", "r");
-           quantoPossuo(registro_arq1, linha, nomentrada);
-           fclose(registro_arq1);
-             break;
-          case 2:
-           retirada(registro_arq1, linha, nomentrada);
+        printf("\n\n|Registro salvo!|\n\n\n");
+    } else {
+        if (!confirmarArquivoExiste(LOGIN_FILE) || !confirmarArquivoExiste(PASS_FILE)) {
+            printf("Nenhum registro encontrado. Faça o registro primeiro.\n");
+            return 0;
+        }
+
+        printf("<>Insira seu nome: \n");
+        lerLinha(nomentrada, sizeof(nomentrada));
+
+        printf("<>Insira sua senha: \n");
+        lerLinha(senhaentrada, sizeof(senhaentrada));
+
+        if (!autenticarUsuario(nomentrada, sizeof(nomentrada))) {
+            printf("Nome invalido.\n");
+            return 0;
+        }
+
+        FILE *fpSenha = fopen(PASS_FILE, "r");
+        if (!fpSenha) {
+            printf("Erro ao tentar abrir o arquivo!\n");
+            return 1;
+        }
+
+        char senhaArquivo[MAX2];
+        if (!fgets(senhaArquivo, sizeof(senhaArquivo), fpSenha)) {
+            fclose(fpSenha);
+            printf("Erro ao ler senha.\n");
+            return 1;
+        }
+        fclose(fpSenha);
+        removerQuebraLinha(senhaArquivo);
+
+        if (strcmp(senhaArquivo, senhaentrada) != 0) {
+            printf("Senha invalida.\n");
+            return 0;
+        }
+    }
+
+    if (inicio == 1) {
+        printf("-Entre com valor total de sua renda mensal em reais:\n<>");
+        if (scanf("%f", &usuario.valorEnt) != 1) {
+            printf("Valor invalido.\n");
+            return 1;
+        }
+        limparBuffer();
+
+        if (!salvarSaldo(usuario.nomeuser, usuario.valorEnt)) {
+            printf("Erro ao salvar a renda.\n");
+            return 1;
+        }
+    } else {
+        if (!carregarSaldo(nomentrada, &usuario.valorEnt)) {
+            printf("Nao foi possivel localizar seu saldo.\n");
+            return 1;
+        }
+        strcpy(usuario.nomeuser, nomentrada);
+    }
+
+    LIMPAR_TELA();
+
+    printf("[M*E*N*U]\n\n");
+    printf("[1].Verificar valor de renda\n[2].Retirar dinheiro\n[3].Meus gastos\n[4].Adicionar valor\n[5].Excluir conta\n[6].Sair\n<> ");
+    if (scanf("%d", &escolha) != 1) {
+        printf("Escolha invalida.\n");
+        return 1;
+    }
+    limparBuffer();
+
+    switch (escolha) {
+        case 1:
+            registro_arq1 = fopen(LOGIN_FILE, "r");
+            if (!registro_arq1) {
+                printf("Erro ao tentar abrir o arquivo!\n");
+                return 1;
+            }
+            quantoPossuo(registro_arq1, linha, nomentrada);
+            fclose(registro_arq1);
             break;
-          case 3:
-           gastos(retirada_arq, adicionar_arq);
+
+        case 2:
+            retirada_arq = NULL;
+            retirada(registro_arq1, linha, nomentrada);
             break;
-          case 4:
+
+        case 3:
+            gastos(retirada_arq, adicionar_arq);
+            break;
+
+        case 4:
             adicionarValor(registro_arq1, adicionar_arq, linha, nomentrada);
-              break;
-          case 5:
-          remove("loginome.txt");
-          remove("logiNsenha.txt");
-            break;  
-          case 6:
+            break;
+
+        case 5:
+            remove(LOGIN_FILE);
+            remove(PASS_FILE);
+            remove(LOG_RET_FILE);
+            remove(LOG_ADD_FILE);
+            printf("Conta excluida.\n");
+            break;
+
+        case 6:
             printf("Saindo...\n");
             break;
-          default:
-           printf("escolha uma opcao valida.");
-             break;
-         }
-         w= 0;
+
+        default:
+            printf("escolha uma opcao valida.\n");
+            break;
+    }
+
     return 0;
 }
 
-
-char* executar_com_timestamp(char* buffer, size_t tamanhobuffer) {
-   time_t agora; 
-   struct tm *info_tempo; 
-   time(&agora); 
-   info_tempo = localtime(&agora); 
-   // Escreve no buffer a data/hora formatada 
-   snprintf(buffer, tamanhobuffer, "%02d/%02d/%04d %02d:%02d:%02d",
-    info_tempo->tm_mday, 
-    info_tempo->tm_mon + 1,
-    info_tempo->tm_year + 1900, 
-    info_tempo->tm_hour,
-    info_tempo->tm_min,
-    info_tempo->tm_sec); 
-  return buffer; 
+static void removerQuebraLinha(char *s) {
+    s[strcspn(s, "\n")] = '\0';
 }
 
- void quantoPossuo(FILE*arq, char line[][MAX2], char noment[MAX]){
-     int encontrado2 = 0, x = 0;
-      char array[30];
-
-        printf("_____________________________\n");
-          arq = fopen("loginome.txt", "r");
-
-          if(arq == NULL){
-            printf("Erro ao tentar abrir o arquivo!");
-            exit(1);
-          }
-          do{
-          
-          while (fgets(line[x], MAX2, arq) != NULL) {
-            line[x][strcspn(line[x], "\n")] = '\0';
-
-            if(strcmp(line[x], noment) == 0) {
-              encontrado2 = 1;
-
-               if(fgets(line[x], MAX2, arq) != NULL){
-                usuario.valorEnt = atof(line[x]);//converte a string para float
-               printf("|                           |\n|                           |\n|         |%.2f|\n|                           |\n|                           |\n", usuario.valorEnt);
-               printf("_____________________________\n");
-               break;
-        }
-            }
-            x++;
-          }
-        if(!encontrado2){
-          printf("Nome nao encontrado. Tente novamente\n");
-            }
-        }while(encontrado2 != 1);
-       fclose(arq);
-
-
-    if(historico[quantidade-1].valorSai > 0.0){
-         printf("___ULTIMO VALOR RETIRADO___\n");
-         strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-         printf("___%.2f\n%s", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-         
-    }
-    else printf("__Nenhum valor retirado\n");
-
-    if(adicionar[quantidade2-1].valorAdicionado > 0.0){
-         printf("___ULTIMO VALOR ADICIONADO___\n");
-         strcpy(adicionar[quantidade2-1].funcao, executar_com_timestamp(array, sizeof(array)));
-         printf("___%.2f\n%s", adicionar[quantidade2-1].valorAdicionado, adicionar[quantidade2-1].funcao);
-    }
-    else printf("__Nenhum valor adicionado\n");
-}
-
-float retirada(FILE*arq2, char line2[][MAX2], char noment2[MAX]){
-     int encontrado3 = 0, x = 0;
-     float subtr;
-    FILE*retirada_arq = fopen("logs_retirada.txt", "a");  
-    if (retirada_arq == NULL)
-    {
-        printf("Erro ao tentar abrir o arquivo");
-        return 1;
-    }
-    
-    char array[30];
-    
-    arq2 = fopen("loginome.txt", "r");
-     if(arq2 == NULL){
-      printf("Erro ao tentar abrir o arquivo");
-      exit(1);
-     }
-
-        printf("_______________________________\n"); 
-
-        while (fgets(line2[x], MAX2, arq2) != NULL) {
-            line2[x][strcspn(line2[x], "\n")] = '\0';
-
-            if(strcmp(line2[x], noment2) == 0) {
-              encontrado3 = 1;
-              fgets(line2[x], MAX2, arq2);
-              usuario.valorEnt = atof(line2[x]);//converte a string para float
-                 do{
-                     do{ 
-                         if(usuario.valorEnt > 0.0){
-                            printf("<>Informe o valor a ser retirado:\n<> ");
-                            scanf("%f", &historico[quantidade-1].valorSai);
-
-                           if(historico[quantidade-1].valorSai == 0.0) printf("Nenhum valor foi inserido\n");
-
-                         } 
-
-                         else{
-                            printf("Voce nao possui valor para retirar. Tente adicionar valor para retirar depois.\n");
-                            break;
-                         }
-
-                     if(historico[quantidade-1].valorSai > usuario.valorEnt) printf("Erro ao tentar retirar o valor maior que o possuido\n");
-                    }while(historico[quantidade-1].valorSai > usuario.valorEnt);
-                  }while(historico[quantidade-1].valorSai == 0.0);
-                  break;
-                }
-                x++;
-              }
-              if(!encontrado3){
-                printf("Nome nao encontrado. Tente novamente\n");
-                  }
-
-      fclose(arq2);
-
-    printf("_______________________________\n\n");
-    
-      do{
-           printf("<>Escolha a opcao que se enquadre no motivo da retirada:\n1.Compras\n2.Contas domesticas\n3.servicos\n4.Doacoes\n5.Emprestimos\n6.Outro?\n<> ");
-           scanf("%d", &historico[quantidade-1].motivo);
-
-           switch (historico[quantidade-1].motivo)
-            {
-             case 1:
-                 printf("1.pessoal\n2.Domestica\n<> \n");
-                 scanf("%d",&historico[quantidade-1].motivo2);
-                 if(historico[quantidade-1].motivo2 == 1){
-                    for (int z = 0; z < quantidade; z++){
-                     strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                     fprintf(retirada_arq, "%.2f|compras pessoais|.%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                    }
-                  }     
-                  else if(historico[quantidade-1].motivo2 == 2){
-                      for (int z = 0; z < quantidade; z++){
-                        fprintf(retirada_arq, "%.2f|compras domesticas|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                      }
-                    }
-                  else printf("opcao invalida\n");
-                     break;
-              case 2:
-                   printf("1.Agua\n2.Luz\n3.Gaz\n4.Aluguel\n5.Outro?\n<> \n");
-                   scanf("%d", &historico[quantidade-1].motivo3);
-
-                   if(historico[quantidade-1].motivo3 == 1){
-                     for (int z = 0; z < quantidade; z++){
-                        strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                        fprintf(retirada_arq, "%.2f|conta de agua|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                     }
-                    }
-                   else if(historico[quantidade-1].motivo3 == 2){
-                        for (int z = 0; z < quantidade; z++){
-                         strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                         fprintf(retirada_arq, "%.2f|conta de luz|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                       }
-                      }
-                  else if(historico[quantidade-1].motivo3 == 3){
-                       for (int z = 0; z < quantidade; z++){
-                         strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                         fprintf(retirada_arq, "%.2f|conta de gaz|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                       }
-                      }
-                    else if(historico[quantidade-1].motivo3 == 4){
-                       for (int z = 0; z < quantidade; z++){
-                          strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                          fprintf(retirada_arq, "%.2f|conta de alugel|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                       }
-                     }
-
-                    else{
-                        printf("Descreva qual: \n");
-                        scanf("%[^\n]", historico[quantidade-1].descricao);
-
-                        for (int z = 0; z < quantidade; z++){
-                         strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                         fprintf(retirada_arq, "%.2f|%s|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].descricao, historico[quantidade-1].funcao);
-                       }
-                     }  
-               break;
-              case 3:
-                    printf("1.Estudos\n2.Sistemas(software e etc.)\n3.Empregados\n4.Outro?\n<> \n");
-                    scanf("%d", &historico[quantidade-1].motivo4);
-                    if(historico[quantidade-1].motivo4 == 1){
-                      for (int z = 0; z < quantidade; z++){
-                       strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                       fprintf(retirada_arq, "%.2f|servicos de estudo(cursos, aulas particulares, consultoria educacional e etc. )|%s", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                      }
-                    }
-                    else if(historico[quantidade-1].motivo4 == 2){
-                     for (int z = 0; z < quantidade; z++){
-                       strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                       fprintf(retirada_arq, "%.2f|servico de sistemas(softwares de segurança, alexa, ia e etc.)|%s", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                     }
-                    }
-                    else if(historico[quantidade-1].motivo4 == 3){
-                      for (int z = 0; z < quantidade; z++){
-                        strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                       fprintf(retirada_arq, "%.2f|servicos de empregados|%s ", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-                     }
-                    }
-                    else{
-                       printf("Descreva qual: \n");
-                       scanf("%[^\n]", historico[quantidade-1].descricao2);
-                       for (int z = 0; z < quantidade; z++){
-                           strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                           fprintf(retirada_arq, "%.2f|%s|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].descricao2, historico[quantidade-1].funcao);
-                         }
-                     }
-               break;
-               case 4:
-                    strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                    fprintf(retirada_arq, "%.2f|doacao|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);
-               break;
-
-               case 5:
-                    strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                    fprintf(retirada_arq, "%.2f|emprestimo|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].funcao);               
-               break;
-
-               case 6:
-                     printf("Descreva qual(-A para parar): \n");
-                     scanf("%[^\n]", historico[quantidade-1].descricao);
-
-                     for (int z = 0; z < quantidade; z++){
-                       strcpy(historico[quantidade-1].funcao, executar_com_timestamp(array, sizeof(array)));
-                       fprintf(retirada_arq, "%.2f|%s|%s\n", historico[quantidade-1].valorSai, historico[quantidade-1].descricao3, historico[quantidade-1].funcao);
-                     }
-               break;
-              default:
-                     printf("digite uma opcao valida\n");
-               break;
-            }
-       }while(historico[quantidade-1].motivo > 6 || historico[quantidade-1].motivo == 0);
-    
-     fclose(retirada_arq);
-     system("clear||cls");
-
-       subtr = usuario.valorEnt - historico[quantidade-1].valorSai;
-       printf("-Valor atualizado.\n__________________\n_____|%.2f|______\n__________________\n",subtr);
-
-       arq2 = fopen("loginome.txt", "w");
-       if(arq2 == NULL){
-         printf("Erro ao tentar abrir o arquivo");
-         exit(1);
-       }
-       fprintf(arq2, "%s\n%.2f\n", noment2, subtr);
-       fclose(arq2);
-       usuario.valorEnt = subtr;
-    x = 0;
-    quantidade++;
-    getchar();
-
-    return historico[quantidade-2].valorSai;
-}
-
-void gastos(FILE*RET, FILE*ADD){
-    printf("__________________________\n |----------HISTORICO DE GASTOS----------|\n");
-    printf("__________________________");
-     char linha5[200];
-     RET = fopen("logs_retirada.txt","r");
-
-    if(RET == NULL){
-        printf("ERRO ao tentar abrir o arquivo!");
-        exit(1);
-    }
-    while(fgets(linha5, sizeof(linha5), RET) != NULL){
-      printf("%s", linha5);
-    }
-  fclose(RET);
-
-  ADD = fopen("logs_adicionar.txt","r");
-
-    if(ADD == NULL){
-        printf("ERRO ao tentar abrir o arquivo!");
-        exit(1);
-    }
-    while(fgets(linha5, sizeof(linha5), ADD) != NULL){
-      printf("%s", linha5);
-    }
-    fclose(ADD);
-
-}
-
-float adicionarValor(FILE*arq3, FILE*ADD2, char line3[][MAX2], char noment3[MAX]){ //nem aqui o valor ta sendo atulizado!!!
-       int encontra_do3 = 0, x = 0;
-       float subtr;
-       char array[30];
-     printf("_______________________________\n");
-
-     do{
-          printf("<>Informe o valor que deseja adicionar:\n<> ");
-          scanf("%f", &adicionar[quantidade2-1].valorAdicionado); //veja qua a variavel quantidade não altera de fato , ela apenas dar um resultado temporario para o indice do vetor, ou seja, o valor de quantidade é sempre 1, mas o indice do vetor é alterado, por exemplo, historico[0], historico[1], historico[2] e etc.
-                         
-          if(adicionar[quantidade2-1].valorAdicionado == 0.0) printf("Nenhum valor foi inserido\n");
-                           
-      }while(adicionar[quantidade2-1].valorAdicionado == 0.0);
-
-          ADD2 = fopen("logs_adicionar.txt", "a");
-          if (ADD2 == NULL){
-            printf("Erro ao tentar abrir o arquivo");
-            exit(1);
-          }
-         
-          strcpy(adicionar[quantidade2-1].funcao, executar_com_timestamp(array, sizeof(array)));
-          fprintf(ADD2, "%.2f|adicao de valor|%s\n", adicionar[quantidade2-1].valorAdicionado, adicionar[quantidade2-1].funcao);
-          fclose(ADD2);
-
-
-
-
-       arq3 = fopen("loginome.txt", "r");
-       if(arq3 == NULL){
-          printf("Erro ao tentar abrir o arquivo");
-          exit(1);
-         }
-          
-          while (fgets(line3[x], MAX2, arq3) != NULL) {
-            line3[x][strcspn(line3[x], "\n")] = '\0';
-
-            if(strcmp(line3[x], noment3) == 0) {
-              encontra_do3 = 1;
-
-               if(fgets(line3[x], MAX2, arq3) != NULL){
-                usuario.valorEnt = atof(line3[x]);//converte a string para float
-                subtr = usuario.valorEnt + adicionar[quantidade2-1].valorAdicionado;
-                printf("-Valor atualizado.\n__________________\n_____|%.2f|______\n__________________\n",subtr);
-                fclose(arq3);
-                break;
-               }
-              }
-              x++;
-            }
-         if(!encontra_do3){
-          printf("Valor não atualizado. Nome não encontrado.\n");
-            }
-
-            arq3 = fopen("loginome.txt", "w");
-            if(arq3 == NULL){
-              printf("Erro ao tentar abrir o arquivo");
-              exit(1);
-             }
-             fprintf(arq3, "%s\n%.2f\n", noment3, subtr);
-             fclose(arq3);
-             usuario.valorEnt = subtr;
-
-              x = 0;
-              quantidade2++;
-              return adicionar[quantidade2-2].valorAdicionado;
-}
-
-void limparBuffer(void) {
+static void limparBuffer(void) {
     int c;
-    // Lê e descarta todos os caracteres até nova linha ou EOF
     while ((c = getchar()) != '\n' && c != EOF) {
-        // apenas descarta
     }
+}
+
+static void lerLinha(char *buf, size_t tam) {
+    if (fgets(buf, (int)tam, stdin) != NULL) {
+        removerQuebraLinha(buf);
+    } else {
+        buf[0] = '\0';
+    }
+}
+
+static int confirmarArquivoExiste(const char *nome) {
+    FILE *fp = fopen(nome, "r");
+    if (!fp) return 0;
+    fclose(fp);
+    return 1;
+}
+
+char *executar_com_timestamp(char *buffer, size_t tamanhobuffer) {
+    time_t agora;
+    struct tm *info_tempo;
+    time(&agora);
+    info_tempo = localtime(&agora);
+    if (!info_tempo) {
+        snprintf(buffer, tamanhobuffer, "00/00/0000 00:00:00");
+        return buffer;
+    }
+    snprintf(buffer, tamanhobuffer, "%02d/%02d/%04d %02d:%02d:%02d",
+             info_tempo->tm_mday,
+             info_tempo->tm_mon + 1,
+             info_tempo->tm_year + 1900,
+             info_tempo->tm_hour,
+             info_tempo->tm_min,
+             info_tempo->tm_sec);
+    return buffer;
+}
+
+static int carregarSaldo(const char *nome, float *saldo) {
+    FILE *arq = fopen(LOGIN_FILE, "r");
+    if (!arq) return 0;
+
+    char nomeArquivo[MAX2];
+    char valorStr[MAX2];
+    int encontrado = 0;
+
+    while (fgets(nomeArquivo, sizeof(nomeArquivo), arq) != NULL) {
+        removerQuebraLinha(nomeArquivo);
+
+        if (fgets(valorStr, sizeof(valorStr), arq) == NULL)
+            break;
+        removerQuebraLinha(valorStr);
+
+        if (strcmp(nomeArquivo, nome) == 0) {
+            *saldo = (float)atof(valorStr);
+            encontrado = 1;
+            break;
+        }
+    }
+
+    fclose(arq);
+    return encontrado;
+}
+
+static int salvarSaldo(const char *nome, float saldo) {
+    FILE *arq = fopen(LOGIN_FILE, "w");
+    if (!arq) return 0;
+    fprintf(arq, "%s\n%.2f\n", nome, saldo);
+    fclose(arq);
+    return 1;
+}
+
+static void registrarUsuario(void) {
+    FILE *registro_arq1 = fopen(LOGIN_FILE, "w");
+    FILE *senha_arq = fopen(PASS_FILE, "w");
+
+    if (!registro_arq1 || !senha_arq) {
+        if (registro_arq1) fclose(registro_arq1);
+        if (senha_arq) fclose(senha_arq);
+        printf("Erro ao tentar abrir o arquivo!\n");
+        exit(1);
+    }
+
+    printf("<>Insira seu nome de usuario: ");
+    lerLinha(usuario.nomeuser, sizeof(usuario.nomeuser));
+
+    printf("<>Insira uma senha: ");
+    char senha[MAX];
+    lerLinha(senha, sizeof(senha));
+
+    fprintf(registro_arq1, "%s\n", usuario.nomeuser);
+    fprintf(senha_arq, "%s\n", senha);
+
+    fclose(registro_arq1);
+    fclose(senha_arq);
+}
+
+static int autenticarUsuario(char *nomentrada, size_t tamNome) {
+    (void)tamNome;
+    return carregarSaldo(nomentrada, &usuario.valorEnt) || confirmarArquivoExiste(LOGIN_FILE);
+}
+
+void quantoPossuo(FILE *arq, char line[][MAX2], char noment[MAX2]) {
+    (void)line;
+    int encontrado2 = 0;
+    char array[MAX_TIMESTAMP];
+
+    printf("_____________________________\n");
+
+    char nomeArquivo[MAX2];
+    char valorStr[MAX2];
+
+    while (fgets(nomeArquivo, sizeof(nomeArquivo), arq) != NULL) {
+        removerQuebraLinha(nomeArquivo);
+        if (fgets(valorStr, sizeof(valorStr), arq) == NULL)
+            break;
+        removerQuebraLinha(valorStr);
+
+        if (strcmp(nomeArquivo, noment) == 0) {
+            usuario.valorEnt = (float)atof(valorStr);
+            encontrado2 = 1;
+            printf("|         |%.2f||         |\n", usuario.valorEnt);
+            break;
+        }
+    }
+
+    if (!encontrado2) {
+        printf("Nome nao encontrado.\n");
+    }
+
+    fclose(arq);
+    printf("_____________________________\n");
+
+    if (historico[quantidade > 0 ? quantidade - 1 : 0].valorSai > 0.0f) {
+        printf("___ULTIMO VALOR RETIRADO___\n");
+        strcpy(historico[quantidade > 0 ? quantidade - 1 : 0].funcao,
+               executar_com_timestamp(array, sizeof(array)));
+        printf("___%.2f\n%s\n", historico[quantidade > 0 ? quantidade - 1 : 0].valorSai,
+               historico[quantidade > 0 ? quantidade - 1 : 0].funcao);
+    } else {
+        printf("__Nenhum valor retirado\n");
+    }
+
+    if (adicionar[quantidade2 > 0 ? quantidade2 - 1 : 0].valorAdicionado > 0.0f) {
+        printf("___ULTIMO VALOR ADICIONADO___\n");
+        strcpy(adicionar[quantidade2 > 0 ? quantidade2 - 1 : 0].funcao,
+               executar_com_timestamp(array, sizeof(array)));
+        printf("___%.2f\n%s\n", adicionar[quantidade2 > 0 ? quantidade2 - 1 : 0].valorAdicionado,
+               adicionar[quantidade2 > 0 ? quantidade2 - 1 : 0].funcao);
+    } else {
+        printf("__Nenhum valor adicionado\n");
+    }
+}
+
+float retirada(FILE *arq2, char line2[][MAX2], char noment2[MAX2]) {
+    (void)arq2;
+    (void)line2;
+    int encontrado = 0;
+    float saldoAtual = 0.0f;
+    char array[MAX_TIMESTAMP];
+
+    if (!carregarSaldo(noment2, &saldoAtual)) {
+        printf("Nome nao encontrado. Tente novamente\n");
+        return 0.0f;
+    }
+
+    printf("_______________________________\n");
+
+    do {
+        printf("<>Informe o valor a ser retirado:\n<> ");
+        if (scanf("%f", &historico[quantidade].valorSai) != 1) {
+            printf("Valor invalido.\n");
+            limparBuffer();
+            continue;
+        }
+        limparBuffer();
+
+        if (historico[quantidade].valorSai <= 0.0f) {
+            printf("Nenhum valor foi inserido\n");
+        } else if (historico[quantidade].valorSai > saldoAtual) {
+            printf("Erro ao tentar retirar o valor maior que o possuido\n");
+            historico[quantidade].valorSai = 0.0f;
+        }
+    } while (historico[quantidade].valorSai <= 0.0f);
+
+    FILE *retirada_arq = fopen(LOG_RET_FILE, "a");
+    if (retirada_arq == NULL) {
+        printf("Erro ao tentar abrir o arquivo\n");
+        return 0.0f;
+    }
+
+    do {
+        printf("<>Escolha a opcao que se enquadre no motivo da retirada:\n1.Compras\n2.Contas domesticas\n3.servicos\n4.Doacoes\n5.Emprestimos\n6.Outro?\n<> ");
+        if (scanf("%d", &historico[quantidade].motivo) != 1) {
+            printf("digite uma opcao valida\n");
+            limparBuffer();
+            continue;
+        }
+        limparBuffer();
+
+        switch (historico[quantidade].motivo) {
+            case 1:
+                printf("1.pessoal\n2.Domestica\n<> \n");
+                scanf("%d", &historico[quantidade].motivo2);
+                limparBuffer();
+                if (historico[quantidade].motivo2 == 1) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|compras pessoais|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else if (historico[quantidade].motivo2 == 2) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|compras domesticas|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else {
+                    printf("opcao invalida\n");
+                    continue;
+                }
+                break;
+
+            case 2:
+                printf("1.Agua\n2.Luz\n3.Gaz\n4.Aluguel\n5.Outro?\n<> \n");
+                scanf("%d", &historico[quantidade].motivo3);
+                limparBuffer();
+                if (historico[quantidade].motivo3 == 1) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|conta de agua|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else if (historico[quantidade].motivo3 == 2) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|conta de luz|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else if (historico[quantidade].motivo3 == 3) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|conta de gaz|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else if (historico[quantidade].motivo3 == 4) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|conta de alugel|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else {
+                    printf("Descreva qual: \n");
+                    lerLinha(historico[quantidade].descricao, sizeof(historico[quantidade].descricao));
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|%s|%s\n", historico[quantidade].valorSai, historico[quantidade].descricao, historico[quantidade].funcao);
+                }
+                break;
+
+            case 3:
+                printf("1.Estudos\n2.Sistemas(software e etc.)\n3.Empregados\n4.Outro?\n<> \n");
+                scanf("%d", &historico[quantidade].motivo4);
+                limparBuffer();
+                if (historico[quantidade].motivo4 == 1) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|servicos de estudo(cursos, aulas particulares, consultoria educacional e etc. )|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else if (historico[quantidade].motivo4 == 2) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|servico de sistemas(softwares de segurança, alexa, ia e etc.)|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else if (historico[quantidade].motivo4 == 3) {
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|servicos de empregados|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                } else {
+                    printf("Descreva qual: \n");
+                    lerLinha(historico[quantidade].descricao2, sizeof(historico[quantidade].descricao2));
+                    strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                    fprintf(retirada_arq, "%.2f|%s|%s\n", historico[quantidade].valorSai, historico[quantidade].descricao2, historico[quantidade].funcao);
+                }
+                break;
+
+            case 4:
+                strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                fprintf(retirada_arq, "%.2f|doacao|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                break;
+
+            case 5:
+                strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                fprintf(retirada_arq, "%.2f|emprestimo|%s\n", historico[quantidade].valorSai, historico[quantidade].funcao);
+                break;
+
+            case 6:
+                printf("Descreva qual(-A para parar): \n");
+                lerLinha(historico[quantidade].descricao3, sizeof(historico[quantidade].descricao3));
+                strcpy(historico[quantidade].funcao, executar_com_timestamp(array, sizeof(array)));
+                fprintf(retirada_arq, "%.2f|%s|%s\n", historico[quantidade].valorSai, historico[quantidade].descricao3, historico[quantidade].funcao);
+                break;
+
+            default:
+                printf("digite uma opcao valida\n");
+                continue;
+        }
+        encontrado = 1;
+    } while (!encontrado);
+
+    fclose(retirada_arq);
+
+    saldoAtual -= historico[quantidade].valorSai;
+    if (!salvarSaldo(noment2, saldoAtual)) {
+        printf("Falha ao atualizar saldo.\n");
+        return historico[quantidade].valorSai;
+    }
+
+    printf("-Valor atualizado.\n__________________\n_____|%.2f|______\n__________________\n", saldoAtual);
+
+    quantidade++;
+    return historico[quantidade - 1].valorSai;
+}
+
+void gastos(FILE *RET, FILE *ADD) {
+    (void)RET;
+    (void)ADD;
+    printf("__________________________\n |----------HISTORICO DE GASTOS----------|\n");
+    printf("__________________________\n");
+
+    char linha5[200];
+    FILE *fp = fopen(LOG_RET_FILE, "r");
+    if (!fp) {
+        printf("Sem retiradas registradas.\n");
+    } else {
+        while (fgets(linha5, sizeof(linha5), fp) != NULL) {
+            printf("%s", linha5);
+        }
+        fclose(fp);
+    }
+
+    fp = fopen(LOG_ADD_FILE, "r");
+    if (!fp) {
+        printf("Sem adicoes registradas.\n");
+    } else {
+        while (fgets(linha5, sizeof(linha5), fp) != NULL) {
+            printf("%s", linha5);
+        }
+        fclose(fp);
+    }
+}
+
+float adicionarValor(FILE *arq3, FILE *ADD2, char line3[][MAX2], char noment3[MAX]) {
+    (void)arq3;
+    (void)ADD2;
+    (void)line3;
+    int encontra_do3 = 0;
+    float saldoAtual = 0.0f;
+    char array[MAX_TIMESTAMP];
+
+    if (!carregarSaldo(noment3, &saldoAtual)) {
+        printf("Nome nao encontrado.\n");
+        return 0.0f;
+    }
+
+    printf("_______________________________\n");
+
+    do {
+        printf("<>Informe o valor que deseja adicionar:\n<> ");
+        if (scanf("%f", &adicionar[quantidade2].valorAdicionado) != 1) {
+            printf("Valor invalido.\n");
+            limparBuffer();
+            continue;
+        }
+        limparBuffer();
+
+        if (adicionar[quantidade2].valorAdicionado == 0.0f) {
+            printf("Nenhum valor foi inserido\n");
+        }
+    } while (adicionar[quantidade2].valorAdicionado == 0.0f);
+
+    FILE *fpAdd = fopen(LOG_ADD_FILE, "a");
+    if (!fpAdd) {
+        printf("Erro ao tentar abrir o arquivo\n");
+        return 0.0f;
+    }
+
+    strcpy(adicionar[quantidade2].funcao, executar_com_timestamp(array, sizeof(array)));
+    fprintf(fpAdd, "%.2f|adicao de valor|%s\n", adicionar[quantidade2].valorAdicionado, adicionar[quantidade2].funcao);
+    fclose(fpAdd);
+
+    saldoAtual += adicionar[quantidade2].valorAdicionado;
+    if (!salvarSaldo(noment3, saldoAtual)) {
+        printf("Falha ao atualizar saldo.\n");
+        return adicionar[quantidade2].valorAdicionado;
+    }
+
+    printf("-Valor atualizado.\n__________________\n_____|%.2f|______\n__________________\n", saldoAtual);
+
+    quantidade2++;
+    encontra_do3 = 1;
+    (void)encontra_do3;
+    return adicionar[quantidade2 - 1].valorAdicionado;
 }
 
 //escolhemos o tipo de arquivo de texto para gravar os dados, pois é um tipo de arquivo mais simples de ser manipulado, ou seja, para ler e escrever os dados, alem disso, o arquivo de texto é mais leve do que um arquivo binário, ou seja, ele ocupa menos espaço no disco, alem disso, o arquivo de texto é mais fácil de ser editado manualmente, ou seja, ele pode ser aberto e editado com um editor de texto comum, como o bloco de notas, por exemplo.
